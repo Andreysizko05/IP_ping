@@ -19,13 +19,13 @@
     .panel-head { display:flex; align-items:center; justify-content:space-between; padding:20px 22px; border-bottom:1px solid var(--line); gap:12px; }
     .count { min-width:24px; padding:2px 8px; text-align:center; color:var(--blue); background:#1d3151; border-radius:100px; font-weight:800; font-size:12px; }
     .add { display:flex; padding:16px 20px; gap:9px; border-bottom:1px solid var(--line); } input { min-width:0; flex:1; border:1px solid var(--line); border-radius:10px; color:var(--text); background:#0d1628; padding:11px 12px; font:inherit; outline:none; } input:focus { border-color:var(--blue); box-shadow:0 0 0 3px #69a9ff20; }
-    .targets { min-height:120px; } .target { display:grid; grid-template-columns:12px minmax(0,1fr) auto auto; align-items:center; gap:13px; padding:15px 20px; border-bottom:1px solid #23314a; } .target:last-child { border:0; }
+    .targets { min-height:120px; } .target { display:grid; grid-template-columns:12px minmax(0,1fr) auto; align-items:center; gap:13px; padding:15px 20px; border-bottom:1px solid #23314a; } .target:last-child { border:0; }
     .dot { width:10px; height:10px; border-radius:50%; background:var(--amber); box-shadow:0 0 0 4px #f7b95520; } .dot.up { background:var(--green); box-shadow:0 0 0 4px #33d17a20; } .dot.down { background:var(--red); box-shadow:0 0 0 4px #ff5f6d20; }
-    .host { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:750; letter-spacing:.01em; } .meta { color:var(--muted); margin-top:2px; font-size:12px; } .latency { color:var(--muted); font:600 13px ui-monospace,SFMono-Regular,Consolas,monospace; } .remove { padding:5px 7px; background:transparent; color:#9ba9c0; font-size:18px; line-height:1; } .remove:hover { color:var(--red); background:#ff5f6d14; }
+    .host { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:750; letter-spacing:.01em; } .meta { color:var(--muted); margin-top:2px; font-size:12px; } .actions { display:flex; align-items:center; gap:5px; } .latency { min-width:50px; text-align:right; color:var(--muted); font:600 13px ui-monospace,SFMono-Regular,Consolas,monospace; } .refresh,.remove { padding:5px 7px; background:transparent; color:#9ba9c0; font-size:18px; line-height:1; } .refresh:hover { color:var(--blue); background:#69a9ff14; } .remove:hover { color:var(--red); background:#ff5f6d14; }
     .empty { padding:34px 22px; text-align:center; color:var(--muted); } .empty strong { display:block; color:var(--text); margin-bottom:4px; }
     .ips { padding:8px 0; max-height:440px; overflow:auto; } .ip { padding:12px 20px; border-bottom:1px solid #23314a; } .ip:last-child { border:0; } .ip-address { font:700 14px ui-monospace,SFMono-Regular,Consolas,monospace; } .ip-meta { margin-top:3px; color:var(--muted); font-size:12px; } .badge { color:#8fc0ff; font-weight:700; }
     .notice { min-height:22px; color:var(--red); font-size:13px; padding:0 20px 12px; } .checking { color:var(--amber); font-weight:700; font-size:12px; }
-    @media (max-width:760px) { .shell { width:min(100% - 24px,1180px); padding-top:28px; } header { display:block; } header button { margin-top:18px; width:100%; } .grid { grid-template-columns:1fr; } .target { grid-template-columns:12px minmax(0,1fr) auto; } .target .remove { grid-column:3; grid-row:1; } .latency { grid-column:2; } }
+    @media (max-width:760px) { .shell { width:min(100% - 24px,1180px); padding-top:28px; } header { display:block; } header button { margin-top:18px; width:100%; } .grid { grid-template-columns:1fr; } .target { grid-template-columns:12px minmax(0,1fr) auto; } }
   </style>
 </head>
 <body>
@@ -55,6 +55,7 @@
   <script>
     const $ = (selector) => document.querySelector(selector);
     let refreshing = false;
+    const pingingIds = new Set();
     const escapeHtml = (value) => String(value).replace(/[&<>'"]/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[char]));
     const statusText = (item) => item.status === 'up' ? 'Доступен' : item.status === 'down' ? 'Нет ответа' : 'Ожидает проверки';
     const timeText = (value) => value ? new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(new Date(value)) : 'ещё не проверялся';
@@ -66,15 +67,18 @@
         <article class="target">
           <span class="dot ${item.status}" title="${statusText(item)}"></span>
           <div><div class="host" title="${escapeHtml(item.host)}">${escapeHtml(item.host)}</div><div class="meta">${statusText(item)} · ${escapeHtml(item.message || '')} · ${timeText(item.last_checked)}</div></div>
-          <span class="latency">${item.latency_ms == null ? '—' : item.latency_ms + ' ms'}</span>
-          <button class="remove" data-id="${item.id}" title="Удалить ${escapeHtml(item.host)}" aria-label="Удалить ${escapeHtml(item.host)}">×</button>
+          <div class="actions">
+            <span class="latency">${item.latency_ms == null ? '—' : item.latency_ms + ' ms'}</span>
+            <button class="refresh" data-ping-id="${item.id}" title="Проверить ${escapeHtml(item.host)}" aria-label="Проверить ${escapeHtml(item.host)}" ${pingingIds.has(item.id) ? 'disabled' : ''}>${pingingIds.has(item.id) ? '…' : '↻'}</button>
+            <button class="remove" data-id="${item.id}" title="Удалить ${escapeHtml(item.host)}" aria-label="Удалить ${escapeHtml(item.host)}">×</button>
+          </div>
         </article>`).join('') : '<div class="empty"><strong>Список пока пуст</strong>Добавьте IP-адрес или хостнейм выше.</div>';
     }
     function renderIps(addresses) {
       $('#ips').innerHTML = addresses.length ? addresses.map(item => `<div class="ip"><div class="ip-address">${escapeHtml(item.address)}</div><div class="ip-meta"><span class="badge">${escapeHtml(item.family)}</span> · ${escapeHtml(item.interface)}</div></div>`).join('') : '<div class="empty">Сетевые адреса не найдены.</div>';
     }
     async function loadTargets() {
-      try { const data = await fetch('/api/targets', {cache:'no-store'}).then(r => r.json()); renderTargets(data.targets, data.checking); }
+      try { const data = await fetch('/api/targets', {cache:'no-store'}).then(r => r.json()); renderTargets(data.targets, data.checking); return data; }
       catch { $('#notice').textContent = 'Сервер недоступен. Обновите страницу через несколько секунд.'; }
     }
     async function loadIps() {
@@ -86,7 +90,40 @@
       try { const response = await fetch('/api/targets', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({host})}); const data = await response.json(); if (!response.ok) throw new Error(data.error); input.value = ''; await loadTargets(); }
       catch (error) { $('#notice').textContent = error.message || 'Не удалось добавить адрес.'; }
     });
-    $('#targets').addEventListener('click', async event => { const id = event.target.dataset.id; if (!id) return; await fetch('/api/targets/' + encodeURIComponent(id), {method:'DELETE'}); loadTargets(); });
+    async function waitForSinglePing(id) {
+      for (let attempt = 0; attempt < 15; attempt += 1) {
+        await new Promise(resolve => setTimeout(resolve, 500));
+        const data = await loadTargets();
+        if (!data || !data.checking) break;
+      }
+      pingingIds.delete(id);
+      loadTargets();
+    }
+    $('#targets').addEventListener('click', async event => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      const pingId = button.dataset.pingId;
+      if (pingId) {
+        if (pingingIds.has(pingId)) return;
+        pingingIds.add(pingId);
+        await loadTargets();
+        try {
+          const response = await fetch('/api/targets/' + encodeURIComponent(pingId) + '/ping', {method:'POST'});
+          const data = await response.json();
+          if (!response.ok || !data.started) throw new Error(data.message || data.error || 'Не удалось запустить проверку.');
+          waitForSinglePing(pingId);
+        } catch (error) {
+          pingingIds.delete(pingId);
+          $('#notice').textContent = error.message || 'Не удалось запустить проверку.';
+          loadTargets();
+        }
+        return;
+      }
+      const id = button.dataset.id;
+      if (!id) return;
+      await fetch('/api/targets/' + encodeURIComponent(id), {method:'DELETE'});
+      loadTargets();
+    });
     $('#ping-all').addEventListener('click', async () => { if (refreshing) return; refreshing = true; $('#notice').textContent = ''; await fetch('/api/ping-all',{method:'POST'}); await loadTargets(); setTimeout(loadTargets, 1500); refreshing = false; });
     loadTargets(); loadIps(); setInterval(loadTargets, 5000); setInterval(loadIps, 60000);
   </script>

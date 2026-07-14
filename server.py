@@ -133,6 +133,30 @@ def ping_all() -> None:
         ping_lock.release()
 
 
+def ping_target(target_id: str) -> None:
+    """Check one saved target while keeping ping requests serialized."""
+    if not ping_lock.acquire(blocking=False):
+        return
+    try:
+        with data_lock:
+            target = next((item for item in targets if item["id"] == target_id), None)
+            if target is None:
+                return
+            host = target["host"]
+        status, latency_ms, message = ping_once(host)
+        with data_lock:
+            target = next((item for item in targets if item["id"] == target_id), None)
+            if target is None:
+                return
+            target["status"] = status
+            target["latency_ms"] = latency_ms
+            target["message"] = message
+            target["last_checked"] = now_iso()
+            save_targets()
+    finally:
+        ping_lock.release()
+
+
 def monitor_loop() -> None:
     # First check happens immediately, then once per minute.
     while not stop_event.is_set():
@@ -249,6 +273,18 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 return
             threading.Thread(target=ping_all, daemon=True).start()
             self.send_json({"started": True, "message": "Проверка запущена"}, HTTPStatus.ACCEPTED)
+        elif path.startswith("/api/targets/") and path.endswith("/ping"):
+            target_id = unquote(path[len("/api/targets/"):-len("/ping")]).strip("/")
+            with data_lock:
+                exists = any(item["id"] == target_id for item in targets)
+            if not exists:
+                self.send_json({"error": "Адрес не найден"}, HTTPStatus.NOT_FOUND)
+                return
+            if ping_lock.locked():
+                self.send_json({"started": False, "message": "Проверка уже выполняется"})
+                return
+            threading.Thread(target=ping_target, args=(target_id,), daemon=True).start()
+            self.send_json({"started": True, "message": "Проверка адреса запущена"}, HTTPStatus.ACCEPTED)
         else:
             self.send_json({"error": "Не найдено"}, HTTPStatus.NOT_FOUND)
 
