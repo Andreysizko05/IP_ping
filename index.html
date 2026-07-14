@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ping Dashboard</title>
+  <style>
+    :root { color-scheme: dark; --page:#0b1120; --panel:#121b2e; --line:#273550; --text:#eef4ff; --muted:#9ba9c0; --green:#33d17a; --red:#ff5f6d; --amber:#f7b955; --blue:#69a9ff; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-width:320px; color:var(--text); background:radial-gradient(circle at 15% -10%,#1e3b66 0,transparent 31rem),var(--page); font:15px/1.45 Inter,Segoe UI,Arial,sans-serif; }
+    .shell { width:min(1180px,calc(100% - 32px)); margin:0 auto; padding:42px 0 52px; }
+    header { display:flex; gap:24px; justify-content:space-between; align-items:flex-start; margin-bottom:30px; }
+    h1,h2,p { margin:0; } h1 { font-size:clamp(27px,4vw,38px); letter-spacing:-.04em; } h2 { font-size:17px; } .eyebrow { color:var(--blue); text-transform:uppercase; letter-spacing:.12em; font-size:11px; font-weight:800; margin-bottom:7px; }
+    .sub { color:var(--muted); margin-top:8px; } .next { margin-top:14px; font-size:13px; color:var(--muted); }
+    button { border:0; border-radius:10px; padding:11px 15px; color:#06101f; background:var(--blue); font:inherit; font-weight:800; cursor:pointer; transition:filter .15s,transform .15s; white-space:nowrap; }
+    button:hover { filter:brightness(1.08); transform:translateY(-1px); } button:disabled { opacity:.6; cursor:wait; transform:none; } .outline { color:var(--text); background:transparent; border:1px solid var(--line); }
+    .grid { display:grid; grid-template-columns:minmax(0,1.75fr) minmax(290px,.9fr); gap:20px; align-items:start; }
+    .panel { background:linear-gradient(145deg,rgba(27,40,65,.98),rgba(14,22,39,.98)); border:1px solid var(--line); box-shadow:0 16px 50px rgba(0,0,0,.15); border-radius:16px; overflow:hidden; }
+    .panel-head { display:flex; align-items:center; justify-content:space-between; padding:20px 22px; border-bottom:1px solid var(--line); gap:12px; }
+    .count { min-width:24px; padding:2px 8px; text-align:center; color:var(--blue); background:#1d3151; border-radius:100px; font-weight:800; font-size:12px; }
+    .add { display:flex; padding:16px 20px; gap:9px; border-bottom:1px solid var(--line); } input { min-width:0; flex:1; border:1px solid var(--line); border-radius:10px; color:var(--text); background:#0d1628; padding:11px 12px; font:inherit; outline:none; } input:focus { border-color:var(--blue); box-shadow:0 0 0 3px #69a9ff20; }
+    .targets { min-height:120px; } .target { display:grid; grid-template-columns:12px minmax(0,1fr) auto auto; align-items:center; gap:13px; padding:15px 20px; border-bottom:1px solid #23314a; } .target:last-child { border:0; }
+    .dot { width:10px; height:10px; border-radius:50%; background:var(--amber); box-shadow:0 0 0 4px #f7b95520; } .dot.up { background:var(--green); box-shadow:0 0 0 4px #33d17a20; } .dot.down { background:var(--red); box-shadow:0 0 0 4px #ff5f6d20; }
+    .host { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:750; letter-spacing:.01em; } .meta { color:var(--muted); margin-top:2px; font-size:12px; } .latency { color:var(--muted); font:600 13px ui-monospace,SFMono-Regular,Consolas,monospace; } .remove { padding:5px 7px; background:transparent; color:#9ba9c0; font-size:18px; line-height:1; } .remove:hover { color:var(--red); background:#ff5f6d14; }
+    .empty { padding:34px 22px; text-align:center; color:var(--muted); } .empty strong { display:block; color:var(--text); margin-bottom:4px; }
+    .ips { padding:8px 0; max-height:440px; overflow:auto; } .ip { padding:12px 20px; border-bottom:1px solid #23314a; } .ip:last-child { border:0; } .ip-address { font:700 14px ui-monospace,SFMono-Regular,Consolas,monospace; } .ip-meta { margin-top:3px; color:var(--muted); font-size:12px; } .badge { color:#8fc0ff; font-weight:700; }
+    .notice { min-height:22px; color:var(--red); font-size:13px; padding:0 20px 12px; } .checking { color:var(--amber); font-weight:700; font-size:12px; }
+    @media (max-width:760px) { .shell { width:min(100% - 24px,1180px); padding-top:28px; } header { display:block; } header button { margin-top:18px; width:100%; } .grid { grid-template-columns:1fr; } .target { grid-template-columns:12px minmax(0,1fr) auto; } .target .remove { grid-column:3; grid-row:1; } .latency { grid-column:2; } }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div>
+        <p class="eyebrow">Локальная сеть</p>
+        <h1>Ping Dashboard</h1>
+        <p class="sub">Контроль доступности IP-адресов и хостнеймов.</p>
+        <p id="next-check" class="next">Автопроверка каждые 60 секунд</p>
+      </div>
+      <button id="ping-all">↻ Проверить всё</button>
+    </header>
+    <section class="grid">
+      <div class="panel">
+        <div class="panel-head"><h2>Отслеживаемые адреса</h2><span id="target-count" class="count">0</span></div>
+        <form id="add-form" class="add"><input id="host" autocomplete="off" required maxlength="253" placeholder="Например: 192.168.1.1 или server.local"><button>Добавить</button></form>
+        <div id="notice" class="notice" role="alert"></div>
+        <div id="targets" class="targets"></div>
+      </div>
+      <aside class="panel">
+        <div class="panel-head"><h2>Адреса этого устройства</h2><span class="badge">локально</span></div>
+        <div id="ips" class="ips"><div class="empty">Получаю адреса…</div></div>
+      </aside>
+    </section>
+  </main>
+  <script>
+    const $ = (selector) => document.querySelector(selector);
+    let refreshing = false;
+    const escapeHtml = (value) => String(value).replace(/[&<>'"]/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[char]));
+    const statusText = (item) => item.status === 'up' ? 'Доступен' : item.status === 'down' ? 'Нет ответа' : 'Ожидает проверки';
+    const timeText = (value) => value ? new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(new Date(value)) : 'ещё не проверялся';
+    function renderTargets(items, checking) {
+      $('#target-count').textContent = items.length;
+      $('#ping-all').disabled = checking;
+      $('#ping-all').textContent = checking ? 'Проверяю…' : '↻ Проверить всё';
+      $('#targets').innerHTML = items.length ? items.map(item => `
+        <article class="target">
+          <span class="dot ${item.status}" title="${statusText(item)}"></span>
+          <div><div class="host" title="${escapeHtml(item.host)}">${escapeHtml(item.host)}</div><div class="meta">${statusText(item)} · ${escapeHtml(item.message || '')} · ${timeText(item.last_checked)}</div></div>
+          <span class="latency">${item.latency_ms == null ? '—' : item.latency_ms + ' ms'}</span>
+          <button class="remove" data-id="${item.id}" title="Удалить ${escapeHtml(item.host)}" aria-label="Удалить ${escapeHtml(item.host)}">×</button>
+        </article>`).join('') : '<div class="empty"><strong>Список пока пуст</strong>Добавьте IP-адрес или хостнейм выше.</div>';
+    }
+    function renderIps(addresses) {
+      $('#ips').innerHTML = addresses.length ? addresses.map(item => `<div class="ip"><div class="ip-address">${escapeHtml(item.address)}</div><div class="ip-meta"><span class="badge">${escapeHtml(item.family)}</span> · ${escapeHtml(item.interface)}</div></div>`).join('') : '<div class="empty">Сетевые адреса не найдены.</div>';
+    }
+    async function loadTargets() {
+      try { const data = await fetch('/api/targets', {cache:'no-store'}).then(r => r.json()); renderTargets(data.targets, data.checking); }
+      catch { $('#notice').textContent = 'Сервер недоступен. Обновите страницу через несколько секунд.'; }
+    }
+    async function loadIps() {
+      try { const data = await fetch('/api/local-ips', {cache:'no-store'}).then(r => r.json()); renderIps(data.addresses); } catch { $('#ips').innerHTML = '<div class="empty">Не удалось получить адреса.</div>'; }
+    }
+    $('#add-form').addEventListener('submit', async event => {
+      event.preventDefault(); const input = $('#host'); const host = input.value.trim(); if (!host) return;
+      $('#notice').textContent = '';
+      try { const response = await fetch('/api/targets', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({host})}); const data = await response.json(); if (!response.ok) throw new Error(data.error); input.value = ''; await loadTargets(); }
+      catch (error) { $('#notice').textContent = error.message || 'Не удалось добавить адрес.'; }
+    });
+    $('#targets').addEventListener('click', async event => { const id = event.target.dataset.id; if (!id) return; await fetch('/api/targets/' + encodeURIComponent(id), {method:'DELETE'}); loadTargets(); });
+    $('#ping-all').addEventListener('click', async () => { if (refreshing) return; refreshing = true; $('#notice').textContent = ''; await fetch('/api/ping-all',{method:'POST'}); await loadTargets(); setTimeout(loadTargets, 1500); refreshing = false; });
+    loadTargets(); loadIps(); setInterval(loadTargets, 5000); setInterval(loadIps, 60000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+# Python cache and local environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Runtime data and logs
+targets.json
+*.log
+
+# Operating-system files
+Thumbs.db
+Desktop.ini
